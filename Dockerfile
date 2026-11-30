@@ -44,7 +44,7 @@ RUN ls -la /app/dist
 # ===================================
 # Stage 2: Serve with nginx
 # ===================================
-FROM nginx:1.31.8-alpine@sha256:1ef7ca94d7879df82421428ce13bd1eaa412404953859cf7a5b6512c25e67a60
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 # Upgrade all OS packages to clear known Alpine CVEs in the runtime image
 # (this is the image Trivy scans). CI builds from a registry layer cache, which
 # reuses this layer until the instruction text changes, so a newly fixed CVE is
