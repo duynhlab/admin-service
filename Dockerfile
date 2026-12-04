@@ -8,7 +8,7 @@
 # --platform pins the builder to the BUILD host. The vite output in dist/ is
 # architecture-independent, so a multi-arch build only pays for the runtime
 # stage instead of running npm ci + vite under emulation.
-FROM --platform=$BUILDPLATFORM node:26.12.1-alpine@sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797 AS builder
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS builder
 RUN apk add --no-cache --upgrade zlib libcrypto3 libssl3 nghttp2-libs
 
 # Build-time configuration (same conditional-bake pattern as the customer
