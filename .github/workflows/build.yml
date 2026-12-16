@@ -8,40 +8,47 @@ on:
 permissions:
   contents: read
   packages: write
+  pull-requests: read # sonarqube.yml asks for it
   id-token: write
   actions: read
   security-events: write
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+  check:
+    uses: duynhlab/gha-workflows/.github/workflows/check.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    with:
+      language: node
+      node-version: '26'
+      lint: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '26'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Build
-        run: npm run build
-
-  gitleaks:
-    uses: duynhlab/gha-workflows/.github/workflows/gitleaks.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+  security:
+    uses: duynhlab/gha-workflows/.github/workflows/security.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    with:
+      language: node
     permissions:
       contents: read
       security-events: write
 
-  docker-build:
-    needs: [lint, gitleaks]
-    uses: duynhlab/gha-workflows/.github/workflows/docker-build-node.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+  gitleaks:
+    uses: duynhlab/gha-workflows/.github/workflows/gitleaks.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    permissions:
+      contents: read
+      security-events: write
+
+  sonar:
+    needs: [check, gitleaks]
+    uses: duynhlab/gha-workflows/.github/workflows/sonarqube.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    with:
+      project-key: 'duynhlab_${{ github.event.repository.name }}'
+      organization: 'duynhlab'
+      artifact-name: '' # no unit tests yet, so no coverage report
+      fail-on-quality-gate: false
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  build:
+    needs: [check, gitleaks]
+    uses: duynhlab/gha-workflows/.github/workflows/build.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
     with:
       image-name: '${{ github.event.repository.name }}'
       push: true
@@ -71,11 +78,11 @@ jobs:
       actions: read
 
   trivy-scan:
-    needs: [docker-build]
-    if: needs.docker-build.outputs.scan-status == 'pass'
-    uses: duynhlab/gha-workflows/.github/workflows/trivy-scan.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+    needs: [build]
+    if: needs.build.outputs.scan-status == 'pass'
+    uses: duynhlab/gha-workflows/.github/workflows/trivy-scan.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
     with:
-      image-ref: ghcr.io/${{ github.repository }}/${{ github.event.repository.name }}@${{ needs.docker-build.outputs.digest }}
+      image-ref: ghcr.io/${{ github.repository }}/${{ github.event.repository.name }}@${{ needs.build.outputs.digest }}
       severity: 'CRITICAL,HIGH'
       exit-code: '1'
       ignore-unfixed: true
@@ -89,11 +96,11 @@ jobs:
       security-events: write
 
   docker-sign:
-    needs: [docker-build, trivy-scan]
-    uses: duynhlab/gha-workflows/.github/workflows/docker-sign.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+    needs: [build, trivy-scan]
+    uses: duynhlab/gha-workflows/.github/workflows/docker-sign.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
     with:
-      tags: ${{ needs.docker-build.outputs.tags }}
-      digest: ${{ needs.docker-build.outputs.digest }}
+      tags: ${{ needs.build.outputs.tags }}
+      digest: ${{ needs.build.outputs.digest }}
     permissions:
       contents: read
       packages: write
@@ -101,8 +108,8 @@ jobs:
 
   notify:
     if: always()
-    needs: [lint, gitleaks, docker-build, trivy-scan, docker-sign]
-    uses: duynhlab/gha-workflows/.github/workflows/status.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+    needs: [check, security, gitleaks, sonar, build, trivy-scan, docker-sign]
+    uses: duynhlab/gha-workflows/.github/workflows/status.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
     with:
       slack_channel_id: "C0AD82A9A74"
       gsheet_spreadsheet_id: "1F2VUrAOyMGnETApp5yA-ldCW81ConiQXnWYZVxKas_0"
