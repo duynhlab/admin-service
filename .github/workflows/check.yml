@@ -11,31 +11,43 @@ permissions:
 
 jobs:
   pr-checks:
-    uses: duynhlab/gha-workflows/.github/workflows/pr-checks.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+    uses: duynhlab/gha-workflows/.github/workflows/pr-checks.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
     with:
       slack_channel_id: "C0AD82A9A74"
     secrets:
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
 
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+  check:
+    uses: duynhlab/gha-workflows/.github/workflows/check.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    with:
+      language: node
+      node-version: '26'
+      lint: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '26'
-          cache: 'npm'
+  security:
+    uses: duynhlab/gha-workflows/.github/workflows/security.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    with:
+      language: node
+    permissions:
+      contents: read
+      security-events: write
 
-      - name: Install dependencies
-        run: npm ci
+  gitleaks:
+    uses: duynhlab/gha-workflows/.github/workflows/gitleaks.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    permissions:
+      contents: read
+      security-events: write
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Build (typecheck + bundle)
-        run: npm run build
+  sonar:
+    needs: [check, gitleaks]
+    uses: duynhlab/gha-workflows/.github/workflows/sonarqube.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    with:
+      project-key: 'duynhlab_${{ github.event.repository.name }}'
+      organization: 'duynhlab'
+      artifact-name: '' # no unit tests yet, so no coverage report
+      fail-on-quality-gate: false
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # No deployed-app CI e2e job on purpose: the portal has NO mock layer (owner rule), so
   # Playwright needs the live local-stack (Keycloak + edge + services). The
@@ -46,8 +58,8 @@ jobs:
     # Dependabot PRs run without repo secrets — the Slack call can only fail
     # there and paints every deps PR red for no reason.
     if: always() && github.actor != 'dependabot[bot]'
-    needs: [pr-checks, lint]
-    uses: duynhlab/gha-workflows/.github/workflows/status.yml@33b9ec623c4a61dd1e107cd715ccdff1ca28ab78 # main — align with checkout-service/frontend (ADR-053 train)
+    needs: [pr-checks, check, security, gitleaks, sonar]
+    uses: duynhlab/gha-workflows/.github/workflows/status.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
     with:
       slack_channel_id: "C0AD82A9A74"
       slack_thread_ts: ${{ needs.pr-checks.outputs.slack_thread_ts }}
