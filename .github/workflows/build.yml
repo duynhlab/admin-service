@@ -2,27 +2,25 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
     tags: ['v*']
 
+# Least privilege at the top; each job widens its own scope.
 permissions:
   contents: read
-  packages: write
-  pull-requests: read # sonarqube.yml asks for it
-  id-token: write
-  actions: read
-  security-events: write
 
 jobs:
   check:
-    uses: duynhlab/gha-workflows/.github/workflows/check.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/check.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       language: node
       node-version: '26'
       lint: true
+    permissions:
+      contents: read
 
   security:
-    uses: duynhlab/gha-workflows/.github/workflows/security.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/security.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       language: node
     permissions:
@@ -30,14 +28,14 @@ jobs:
       security-events: write
 
   gitleaks:
-    uses: duynhlab/gha-workflows/.github/workflows/gitleaks.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/gitleaks.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     permissions:
       contents: read
       security-events: write
 
   sonar:
     needs: [check, gitleaks]
-    uses: duynhlab/gha-workflows/.github/workflows/sonarqube.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/sonarqube.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       project-key: 'duynhlab_${{ github.event.repository.name }}'
       organization: 'duynhlab'
@@ -45,10 +43,13 @@ jobs:
       fail-on-quality-gate: false
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    permissions:
+      contents: read
+      pull-requests: read
 
   build:
     needs: [check, gitleaks]
-    uses: duynhlab/gha-workflows/.github/workflows/build.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/build.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       image-name: '${{ github.event.repository.name }}'
       push: true
@@ -80,7 +81,7 @@ jobs:
   trivy-scan:
     needs: [build]
     if: needs.build.outputs.scan-status == 'pass'
-    uses: duynhlab/gha-workflows/.github/workflows/trivy-scan.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/trivy-scan.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       image-ref: ghcr.io/${{ github.repository }}/${{ github.event.repository.name }}@${{ needs.build.outputs.digest }}
       severity: 'CRITICAL,HIGH'
@@ -97,7 +98,13 @@ jobs:
 
   docker-sign:
     needs: [build, trivy-scan]
-    uses: duynhlab/gha-workflows/.github/workflows/docker-sign.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    # trivy-scan runs only after a build (scan-status pass); a reuse or
+    # promote run skips it and must still sign the tagged digest.
+    if: >-
+      always() && needs.build.result == 'success' &&
+      (needs.trivy-scan.result == 'success' ||
+       (needs.trivy-scan.result == 'skipped' && needs.build.outputs.scan-status == 'skipped'))
+    uses: duynhlab/gha-workflows/.github/workflows/docker-sign.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       tags: ${{ needs.build.outputs.tags }}
       digest: ${{ needs.build.outputs.digest }}
@@ -109,7 +116,7 @@ jobs:
   notify:
     if: always()
     needs: [check, security, gitleaks, sonar, build, trivy-scan, docker-sign]
-    uses: duynhlab/gha-workflows/.github/workflows/status.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/status.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       slack_channel_id: "C0AD82A9A74"
       gsheet_spreadsheet_id: "1F2VUrAOyMGnETApp5yA-ldCW81ConiQXnWYZVxKas_0"
@@ -117,3 +124,6 @@ jobs:
       SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
       GSHEET_CLIENT_EMAIL: ${{ secrets.GSHEET_CLIENT_EMAIL }}
       GSHEET_PRIVATE_KEY: ${{ secrets.GSHEET_PRIVATE_KEY }}
+    permissions:
+      actions: read
+      contents: read
