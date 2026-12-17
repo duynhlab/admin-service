@@ -4,9 +4,12 @@
 # Same file as frontend/.github/dependabot.yml (ADR-053 train).
 version: 2
 
+# Updates land on dev, the integration branch (ADR-091), and reach main
+# through a promotion like any other change.
 updates:
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "daily"
     open-pull-requests-limit: 10
@@ -17,6 +20,7 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "daily"
     labels: ["dependencies", "github-actions"]
@@ -29,6 +33,7 @@ updates:
 
   - package-ecosystem: "docker"
     directory: "/"
+    target-branch: "dev"
     schedule:
       interval: "daily"
     labels: ["dependencies", "docker"]
