@@ -15,7 +15,7 @@ permissions: {}
 
 jobs:
   delete-runs:
-    uses: duynhlab/gha-workflows/.github/workflows/delete-workflow-runs.yml@d65de359b8ba670b0c726607db9e427d3e7e16fb # main
+    uses: duynhlab/gha-workflows/.github/workflows/delete-workflow-runs.yml@8862a21c7de9207ce7a60f38235e018f27c6a421 # main
     with:
       retain_days: 7
       dry_run: false
