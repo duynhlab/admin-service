@@ -48,8 +48,10 @@ FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e72
 # Upgrade all OS packages to clear known Alpine CVEs in the runtime image
 # (this is the image Trivy scans). CI builds from a registry layer cache, which
 # reuses this layer until the instruction text changes, so a newly fixed CVE is
-# named here: pcre2 10.49-r0 fixes CVE-2026-103111.
-RUN apk -U --no-cache upgrade && apk add --no-cache --upgrade pcre2
+# named here: pcre2 10.49-r0 fixes CVE-2026-103111; busybox 1.37.0-r35 fixes
+# CVE-2026-38754 and CVE-2026-124747 (busybox, busybox-binsh, ssl_client).
+RUN apk -U --no-cache upgrade \
+    && apk add --no-cache --upgrade pcre2 busybox busybox-binsh ssl_client
 
 RUN rm -rf /usr/share/nginx/html/*
 COPY --from=builder /app/dist /usr/share/nginx/html
