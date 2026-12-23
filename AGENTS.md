@@ -17,11 +17,21 @@ Bring up the local platform with
 npm run dev        # :3009
 npm run build      # tsc -b && vite build — must stay clean
 npm run lint       # oxlint — zero warnings
+npm test           # Vitest unit tests (jsdom), no stack needed
+npm run test:coverage  # the same, writing coverage/lcov.info for SonarQube
 npm run test:e2e   # Playwright (+ axe); requires local-stack up
 ```
 
-Verification for any change: `npm run build && npm run lint`, plus the e2e
-suite when auth, routing, or an API surface is touched. UI work follows the
+Verification for any change: `npm run build && npm run lint && npm test`, plus
+the e2e suite when auth, routing, or an API surface is touched.
+
+Unit tests sit beside the module as `*.test.ts(x)`. A feature `api.ts` test
+mocks `apiFetch` and asserts the path and options it sends: that is the
+module's contract. They never stand in for the e2e suite, which is the only
+proof against real services. CI runs `npm run test:coverage` and the `sonar`
+job imports the LCOV report. Coverage excludes generated and bootstrap code
+(`vitest.config.ts`); the `sonar` job's `coverage-exclusions` mirror that list,
+so change both together. UI work follows the
 `product-design` skill's implementation workflow (states, both themes,
 responsive, inspect rendered output).
 
@@ -70,6 +80,7 @@ src/routes/        file-based routes; _authenticated/ is the guarded shell
 src/components/    app-shell, data-table, awaiting-api; ui/ = shadcn (pristine)
 src/lib/           auth (keycloak singleton) · api (edge fetch + envelope) · query · utils
 tests/             Playwright + axe against the real stack
+vitest.config.ts   unit tests: jsdom, coverage include/exclude
 ```
 
 ## Gotchas
