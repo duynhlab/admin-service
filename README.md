@@ -27,6 +27,8 @@ npm run dev            # http://localhost:3009 — sign in as duyne / p@ss1234
 # Checks:
 npm run build          # typecheck + bundle
 npm run lint
+npm test               # Vitest unit tests (no stack needed)
+npm run test:coverage  # unit tests + coverage/lcov.info for SonarQube
 npm run test:e2e       # Playwright + axe against the running stack
 ```
 
